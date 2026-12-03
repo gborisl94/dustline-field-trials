@@ -1,34 +1,35 @@
 # MobileControls.gd — Autoload (CanvasLayer), Godot 4.x
-# Joystick flottant (gauche), swipe caméra (droite), boutons FIRE / RMB / SPACE / R.
+# Adapté à courtyard/scripts/game.gd : 3 modes (menu pause / achat / jeu).
 extends CanvasLayer
 
-@export var force_enable := true         # affiche les contrôles même sans détection tactile
+@export var force_enable := true
 @export var stick_radius := 110.0
 @export var dead_zone := 0.15
 @export var look_sensitivity := 1.0
-@export var look_action_divisor := 25.0
-
-const CANDIDATES := {
-	"left": ["move_left", "left", "ui_left", "strafe_left"],
-	"right": ["move_right", "right", "ui_right", "strafe_right"],
-	"forward": ["move_forward", "move_up", "forward", "up", "ui_up"],
-	"back": ["move_back", "move_backward", "move_down", "back", "down", "ui_down"],
-	"look_left": ["look_left", "camera_left", "turn_left"],
-	"look_right": ["look_right", "camera_right", "turn_right"],
-	"look_up": ["look_up", "camera_up"],
-	"look_down": ["look_down", "camera_down"],
-}
 
 # pos = centre en fraction de l'écran, r = rayon en px
-const BUTTONS := [
-	{"label": "FIRE", "pos": Vector2(0.88, 0.50), "r": 56.0, "mouse": MOUSE_BUTTON_LEFT},
-	{"label": "RMB", "pos": Vector2(0.75, 0.66), "r": 44.0, "mouse": MOUSE_BUTTON_RIGHT},
-	{"label": "SPACE", "pos": Vector2(0.90, 0.76), "r": 44.0, "key": KEY_SPACE},
-	{"label": "R", "pos": Vector2(0.75, 0.40), "r": 34.0, "key": KEY_R},
+const PLAY := [
+	{"label": "FIRE", "pos": Vector2(0.88, 0.55), "r": 56.0, "mouse": MOUSE_BUTTON_LEFT},
+	{"label": "AIM", "pos": Vector2(0.77, 0.68), "r": 42.0, "mouse": MOUSE_BUTTON_RIGHT},
+	{"label": "JUMP", "pos": Vector2(0.92, 0.78), "r": 42.0, "key": KEY_SPACE},
+	{"label": "RELOAD", "pos": Vector2(0.77, 0.42), "r": 36.0, "key": KEY_R},
+	{"label": "USE", "pos": Vector2(0.65, 0.76), "r": 36.0, "key": KEY_E},
+	{"label": "DUCK", "pos": Vector2(0.93, 0.33), "r": 34.0, "key": KEY_CTRL},
+	{"label": "BUY", "pos": Vector2(0.87, 0.08), "r": 30.0, "key": KEY_B},
+	{"label": "II", "pos": Vector2(0.95, 0.08), "r": 28.0, "key": KEY_ESCAPE},
+]
+const BUY := [
+	{"label": "1", "pos": Vector2(0.38, 0.86), "r": 40.0, "key": KEY_1},
+	{"label": "2", "pos": Vector2(0.46, 0.86), "r": 40.0, "key": KEY_2},
+	{"label": "3", "pos": Vector2(0.54, 0.86), "r": 40.0, "key": KEY_3},
+	{"label": "4", "pos": Vector2(0.62, 0.86), "r": 40.0, "key": KEY_4},
+	{"label": "CLOSE", "pos": Vector2(0.92, 0.12), "r": 40.0, "key": KEY_B},
+]
+const MENU := [
+	{"label": "START", "pos": Vector2(0.5, 0.86), "r": 64.0, "key": KEY_ENTER},
 ]
 
-var _a := {}
-var _use_look_actions := false
+var _mode := ""
 var _canvas: Control
 
 var _stick_id := -1
@@ -38,11 +39,9 @@ var _stick_vec := Vector2.ZERO
 
 var _look_id := -1
 var _look_pos := Vector2.ZERO
-var _look_accum := Vector2.ZERO
 
 var _btn_touch := {}   # index tactile -> index bouton
 var _btn_down := {}    # index bouton -> bool
-var _keys := {}        # keycode -> bool
 
 
 func _ready() -> void:
@@ -51,6 +50,7 @@ func _ready() -> void:
 		set_process_input(false)
 		return
 	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,20 +58,44 @@ func _ready() -> void:
 	add_child(_canvas)
 	get_viewport().size_changed.connect(_canvas.queue_redraw)
 
-	for key in CANDIDATES:
-		_a[key] = _pick(CANDIDATES[key])
-	_use_look_actions = _a["look_left"] != "" and _a["look_right"] != ""
-	print("MobileControls actions: ", _a)
 
-	Input.emulate_mouse_from_touch = false   # évite le double événement souris/tactile
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func _buttons() -> Array:
+	match _mode:
+		"play":
+			return PLAY
+		"buy":
+			return BUY
+	return MENU
 
 
-func _pick(names: Array) -> String:
-	for n in names:
-		if InputMap.has_action(n):
-			return n
-	return ""
+# ---------- Mode (lit l'état du jeu) ----------
+
+func _update_mode() -> void:
+	var m := "menu"
+	var g := get_tree().current_scene
+	if g != null and g.get("paused") != null:
+		if not bool(g.get("paused")):
+			m = "buy" if bool(g.get("buy_open")) else "play"
+	if m == _mode:
+		return
+	_release_all()
+	_mode = m
+	# Hors partie : le tactile sert de souris pour les menus du jeu.
+	Input.emulate_mouse_from_touch = (m != "play")
+	_canvas.queue_redraw()
+
+
+func _release_all() -> void:
+	for i in _btn_down:
+		if _btn_down[i]:
+			_fire_button(i, false)
+	_btn_down.clear()
+	_btn_touch.clear()
+	_stick_id = -1
+	_look_id = -1
+	_stick_vec = Vector2.ZERO
+	for a in ["forward", "back", "left", "right"]:
+		_axis(a, 0.0)
 
 
 # ---------- Entrées envoyées au jeu ----------
@@ -95,15 +119,22 @@ func _send_mouse(button: MouseButton, pressed: bool) -> void:
 	Input.parse_input_event(e)
 
 
-func _key(keycode: Key, pressed: bool) -> void:
-	if _keys.get(keycode, false) == pressed:
-		return
-	_keys[keycode] = pressed
-	_send_key(keycode, pressed)
+func _fire_button(i: int, pressed: bool) -> void:
+	var b: Dictionary = _buttons()[i]
+	if b.has("mouse"):
+		_send_mouse(b["mouse"], pressed)
+	else:
+		_send_key(b["key"], pressed)
 
 
-func _press(action: String, strength: float) -> void:
-	if action == "":
+func _set_button(i: int, pressed: bool) -> void:
+	_fire_button(i, pressed)
+	_btn_down[i] = pressed
+	_canvas.queue_redraw()
+
+
+func _axis(action: String, strength: float) -> void:
+	if not InputMap.has_action(action):
 		return
 	if strength > 0.0:
 		Input.action_press(action, strength)
@@ -111,26 +142,10 @@ func _press(action: String, strength: float) -> void:
 		Input.action_release(action)
 
 
-func _move(dir: String, keycode: Key, strength: float) -> void:
-	if _a[dir] != "":
-		_press(_a[dir], strength)
-	else:
-		_key(keycode, strength > 0.35)
-
-
-func _set_button(i: int, pressed: bool) -> void:
-	var b: Dictionary = BUTTONS[i]
-	if b.has("mouse"):
-		_send_mouse(b["mouse"], pressed)
-	else:
-		_send_key(b["key"], pressed)
-	_btn_down[i] = pressed
-	_canvas.queue_redraw()
-
-
 func _button_at(p: Vector2, size: Vector2) -> int:
-	for i in BUTTONS.size():
-		var b: Dictionary = BUTTONS[i]
+	var list := _buttons()
+	for i in list.size():
+		var b: Dictionary = list[i]
 		if p.distance_to(b["pos"] * size) <= float(b["r"]) * 1.2:
 			return i
 	return -1
@@ -139,24 +154,19 @@ func _button_at(p: Vector2, size: Vector2) -> int:
 # ---------- Boucle ----------
 
 func _process(_delta: float) -> void:
+	_update_mode()
+	if _mode != "play":
+		return
 	var v := _stick_vec
 	var l := v.length()
 	if l < dead_zone:
 		v = Vector2.ZERO
 	else:
 		v = v.normalized() * ((l - dead_zone) / (1.0 - dead_zone))
-	_move("left", KEY_A, maxf(-v.x, 0.0))
-	_move("right", KEY_D, maxf(v.x, 0.0))
-	_move("forward", KEY_W, maxf(-v.y, 0.0))
-	_move("back", KEY_S, maxf(v.y, 0.0))
-
-	if _use_look_actions:
-		var d := _look_accum / look_action_divisor
-		_press(_a["look_left"], clampf(-d.x, 0.0, 1.0))
-		_press(_a["look_right"], clampf(d.x, 0.0, 1.0))
-		_press(_a["look_up"], clampf(-d.y, 0.0, 1.0))
-		_press(_a["look_down"], clampf(d.y, 0.0, 1.0))
-	_look_accum = Vector2.ZERO
+	_axis("left", maxf(-v.x, 0.0))
+	_axis("right", maxf(v.x, 0.0))
+	_axis("forward", maxf(-v.y, 0.0))
+	_axis("back", maxf(v.y, 0.0))
 
 
 func _input(event: InputEvent) -> void:
@@ -167,14 +177,15 @@ func _input(event: InputEvent) -> void:
 			if b != -1:
 				_btn_touch[event.index] = b
 				_set_button(b, true)
-			elif event.position.x < size.x * 0.5 and _stick_id == -1:
-				_stick_id = event.index
-				_stick_origin = event.position
-				_stick_pos = event.position
-				_stick_vec = Vector2.ZERO
-			elif event.position.x >= size.x * 0.5 and _look_id == -1:
-				_look_id = event.index
-				_look_pos = event.position
+			elif _mode == "play":
+				if event.position.x < size.x * 0.5 and _stick_id == -1:
+					_stick_id = event.index
+					_stick_origin = event.position
+					_stick_pos = event.position
+					_stick_vec = Vector2.ZERO
+				elif event.position.x >= size.x * 0.5 and _look_id == -1:
+					_look_id = event.index
+					_look_pos = event.position
 		else:
 			if _btn_touch.has(event.index):
 				_set_button(_btn_touch[event.index], false)
@@ -185,20 +196,18 @@ func _input(event: InputEvent) -> void:
 			elif event.index == _look_id:
 				_look_id = -1
 		_canvas.queue_redraw()
-	elif event is InputEventScreenDrag:
+	elif event is InputEventScreenDrag and _mode == "play":
 		if event.index == _stick_id:
 			_stick_vec = ((event.position - _stick_origin) / stick_radius).limit_length(1.0)
 			_stick_pos = _stick_origin + _stick_vec * stick_radius
 		elif event.index == _look_id:
 			_look_pos = event.position
-			_look_accum += event.relative
-			if not _use_look_actions:
-				var m := InputEventMouseMotion.new()
-				m.relative = event.relative * look_sensitivity
-				m.screen_relative = m.relative
-				m.position = event.position
-				m.global_position = event.position
-				Input.parse_input_event(m)
+			var m := InputEventMouseMotion.new()
+			m.relative = event.relative * look_sensitivity
+			m.screen_relative = m.relative
+			m.position = event.position
+			m.global_position = event.position
+			Input.parse_input_event(m)
 		_canvas.queue_redraw()
 
 
@@ -207,21 +216,24 @@ func _input(event: InputEvent) -> void:
 func _draw_ui() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var font := ThemeDB.fallback_font
-	if _stick_id != -1:
-		_canvas.draw_circle(_stick_origin, stick_radius, Color(1, 1, 1, 0.10))
-		_canvas.draw_arc(_stick_origin, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.4), 3.0)
-		_canvas.draw_circle(_stick_pos, stick_radius * 0.4, Color(1, 1, 1, 0.45))
-	else:
-		var hint := Vector2(stick_radius + 50.0, size.y - stick_radius - 50.0)
-		_canvas.draw_arc(hint, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.18), 2.0)
-		_canvas.draw_string(font, hint + Vector2(-stick_radius, 6), "MOVE", HORIZONTAL_ALIGNMENT_CENTER, stick_radius * 2.0, 18, Color(1, 1, 1, 0.3))
-	if _look_id != -1:
-		_canvas.draw_circle(_look_pos, 40.0, Color(1, 1, 1, 0.2))
-	for i in BUTTONS.size():
-		var b: Dictionary = BUTTONS[i]
+	if _mode == "play":
+		if _stick_id != -1:
+			_canvas.draw_circle(_stick_origin, stick_radius, Color(1, 1, 1, 0.10))
+			_canvas.draw_arc(_stick_origin, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.4), 3.0)
+			_canvas.draw_circle(_stick_pos, stick_radius * 0.4, Color(1, 1, 1, 0.45))
+		else:
+			var hint := Vector2(stick_radius + 50.0, size.y - stick_radius - 80.0)
+			_canvas.draw_arc(hint, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.18), 2.0)
+			_canvas.draw_string(font, hint + Vector2(-stick_radius, 6), "MOVE", HORIZONTAL_ALIGNMENT_CENTER, stick_radius * 2.0, 18, Color(1, 1, 1, 0.3))
+		if _look_id != -1:
+			_canvas.draw_circle(_look_pos, 40.0, Color(1, 1, 1, 0.2))
+	var list := _buttons()
+	for i in list.size():
+		var b: Dictionary = list[i]
 		var c: Vector2 = b["pos"] * size
 		var r: float = b["r"]
 		var down: bool = _btn_down.get(i, false)
+		var fs := 26 if r > 60.0 else 17
 		_canvas.draw_circle(c, r, Color(1, 1, 1, 0.38 if down else 0.14))
 		_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
-		_canvas.draw_string(font, c + Vector2(-r, 7), b["label"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 18, Color(1, 1, 1, 0.85))
+		_canvas.draw_string(font, c + Vector2(-r, fs * 0.38), b["label"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 1, 1, 0.9))
