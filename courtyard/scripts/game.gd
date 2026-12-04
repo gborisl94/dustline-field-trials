@@ -205,7 +205,7 @@ func new_round() -> void:
 		bot.queue_free()
 	bots.clear()
 	player.reset_at(Layout.on_floor(Layout.CT_SPAWN))
-	for index in 9:
+	for index in 4 + Difficulty.attackers():
 		var bot := Bot.new()
 		bot.game = self
 		bot.index = index
