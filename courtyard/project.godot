@@ -31,5 +31,6 @@ common/physics_ticks_per_second=60
 driver/enable_input=false
 
 [autoload]
+FireAssist="*res://FireAssist.gd"
 
 MobileControls="*res://MobileControls.gd"
