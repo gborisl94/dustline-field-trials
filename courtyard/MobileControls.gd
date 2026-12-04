@@ -1,11 +1,11 @@
 # MobileControls.gd — Autoload (CanvasLayer), Godot 4.x
-# Appelle directement game.gd / player.gd (pas d'événements simulés).
+# Appelle directement game.gd / player.gd. Écran de démarrage : choix de la difficulté.
 extends CanvasLayer
 
 @export var force_enable := true
 @export var stick_radius := 110.0
 @export var dead_zone := 0.15
-@export var look_sensitivity := 1.6   # multiplicateur de player.sensitivity
+@export var look_sensitivity := 1.6
 @export var show_debug := true
 
 const PLAY := [
@@ -28,8 +28,17 @@ const BUY := [
 const MENU := [
 	{"label": "START", "id": "start", "pos": Vector2(0.5, 0.86), "r": 64.0},
 ]
+const MENU_PICK := [
+	{"label": "1", "id": "lvl0", "pos": Vector2(0.22, 0.74), "r": 46.0},
+	{"label": "2", "id": "lvl1", "pos": Vector2(0.36, 0.74), "r": 46.0},
+	{"label": "3", "id": "lvl2", "pos": Vector2(0.50, 0.74), "r": 46.0},
+	{"label": "4", "id": "lvl3", "pos": Vector2(0.64, 0.74), "r": 46.0},
+	{"label": "5", "id": "lvl4", "pos": Vector2(0.78, 0.74), "r": 46.0},
+	{"label": "START", "id": "start", "pos": Vector2(0.5, 0.91), "r": 52.0},
+]
 
 var _mode := ""
+var _pick := false
 var _canvas: Control
 var _debug_timer := 0.0
 
@@ -41,8 +50,8 @@ var _stick_vec := Vector2.ZERO
 var _look_id := -1
 var _look_pos := Vector2.ZERO
 
-var _btn_touch := {}   # index tactile -> index bouton
-var _btn_down := {}    # index bouton -> bool
+var _btn_touch := {}
+var _btn_down := {}
 
 
 func _ready() -> void:
@@ -66,21 +75,30 @@ func _buttons() -> Array:
 			return PLAY
 		"buy":
 			return BUY
-	return MENU
+	return MENU_PICK if _pick else MENU
 
 
 # ---------- Mode (lit l'état du jeu) ----------
 
+func _can_pick(g) -> bool:
+	# Choix de difficulté : avant la 1re manche de la session, ou après la fin d'un match.
+	return float(g.get("elapsed")) < 0.01 or str(g.get("phase")) == "MATCH OVER"
+
+
 func _update_mode() -> void:
 	var m := "menu"
+	var p := false
 	var g = get_tree().current_scene
 	if g != null and g.get("paused") != null:
 		if not bool(g.get("paused")):
 			m = "buy" if bool(g.get("buy_open")) else "play"
-	if m == _mode:
+		else:
+			p = _can_pick(g)
+	if m == _mode and p == _pick:
 		return
 	_release_all()
 	_mode = m
+	_pick = p
 	Input.emulate_mouse_from_touch = (m != "play")
 	_canvas.queue_redraw()
 
@@ -107,6 +125,17 @@ func _hold(action: String, strength: float) -> void:
 		Input.action_press(action, strength)
 	elif Input.is_action_pressed(action):
 		Input.action_release(action)
+
+
+func _rebuild(g) -> void:
+	# Redémarre la manche 1 (sans quitter la pause) avec le nouveau niveau.
+	g.ct_score = 0
+	g.t_score = 0
+	g.round_number = 0
+	g.money = 3400
+	g.kills = 0
+	g.deaths = 0
+	g.new_round()
 
 
 func _do(id: String, pressed: bool) -> void:
@@ -153,6 +182,11 @@ func _do(id: String, pressed: bool) -> void:
 					g.restart_match()
 				else:
 					g.set_paused(false)
+		"lvl0", "lvl1", "lvl2", "lvl3", "lvl4":
+			if pressed:
+				Difficulty.level = int(id.substr(3))
+				if float(g.get("elapsed")) < 0.01:
+					_rebuild(g)
 		"b1", "b2", "b3", "b4":
 			if pressed:
 				g.buy(int(id.substr(1)) - 1)
@@ -192,7 +226,7 @@ func _process(delta: float) -> void:
 	if _mode != "play":
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED   # exigé par game.has_gameplay_input()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var v := _stick_vec
 	var l := v.length()
 	if l < dead_zone:
@@ -263,6 +297,9 @@ func _draw_ui() -> void:
 	var font := ThemeDB.fallback_font
 	if show_debug:
 		_canvas.draw_string(font, Vector2(size.x * 0.02, size.y * 0.30), _debug_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 0.4, 0.9))
+	if _mode == "menu" and _pick:
+		_canvas.draw_string(font, Vector2(0, size.y * 0.60), "DIFFICULTÉ : " + Difficulty.NAMES[Difficulty.level], HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, Color(1, 0.85, 0.3, 1))
+		_canvas.draw_string(font, Vector2(0, size.y * 0.645), Difficulty.summary(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1, 1, 1, 0.85))
 	if _mode == "play":
 		if _stick_id != -1:
 			_canvas.draw_circle(_stick_origin, stick_radius, Color(1, 1, 1, 0.10))
@@ -280,7 +317,12 @@ func _draw_ui() -> void:
 		var c: Vector2 = b["pos"] * size
 		var r: float = b["r"]
 		var down: bool = _btn_down.get(i, false)
-		var fs := 26 if r > 60.0 else 17
-		_canvas.draw_circle(c, r, Color(1, 1, 1, 0.38 if down else 0.14))
-		_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
+		var selected: bool = str(b["id"]).begins_with("lvl") and int(str(b["id"]).substr(3)) == Difficulty.level
+		var fs := 26 if r > 50.0 else 17
+		if selected:
+			_canvas.draw_circle(c, r, Color(1, 0.85, 0.3, 0.45))
+			_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 0.85, 0.3, 1), 4.0)
+		else:
+			_canvas.draw_circle(c, r, Color(1, 1, 1, 0.38 if down else 0.14))
+			_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
 		_canvas.draw_string(font, c + Vector2(-r, fs * 0.38), b["label"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 1, 1, 0.9))
