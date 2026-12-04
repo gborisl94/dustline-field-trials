@@ -197,7 +197,7 @@ func reload_weapon() -> bool:
 func take_hit(damage: float, attacker: Node3D, headshot: bool = false) -> void:
 	if health <= 0: return
 	game.combat.record(self, attacker, damage)
-	health = maxf(0, health - damage * 0.35)
+	health = maxf(0, health - damage * Difficulty.damage_mult())
 	game.damage_flash = 0.35
 	game.sound.play("hit", -2)
 	if health <= 0:
