@@ -184,6 +184,8 @@ func _draw() -> void:
 		damage_cues()
 	if game.damage_flash > 0: draw_rect(Rect2(Vector2.ZERO, size), Color(0.7, 0.12, 0.04, game.damage_flash * 0.22))
 	if game.banner_left > 0:
+		var banner_w := font.get_string_size(game.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		draw_rect(Rect2((size.x - banner_w) * 0.5 - 16, 126, banner_w + 32, 32), background)
 		centered(game.banner, 147, accent, 22)
 	if game.phase == "BUY": centered("GET READY  /  B: BUY WEAPONS  /  MOVEMENT UNLOCKS AT ROUND START", size.y - 144, accent, 17)
 	elif game.bomb_active:
@@ -236,9 +238,8 @@ func spectator_report() -> void:
 	if game.spectator.active:
 		label = "WATCHING %s  /  %s" % [game.actor_name(game.spectator.target), game.spectator.target.role]
 	elif game.phase == "LIVE" and not game.spectator.candidates().is_empty(): label = "SWITCHING TO YOUR SQUAD"
-	draw_rect(Rect2(size.x * 0.5 - 230, size.y - 117, 460, 83), background)
-	centered(label, size.y - 90, blue, 18)
-	if not game.spectator.candidates().is_empty(): centered("LMB / SPACE: NEXT    ·    RMB: PREVIOUS", size.y - 61, white, 14)
+	draw_rect(Rect2(size.x * 0.5 - 230, size.y - 110, 460, 48), background)
+	centered(label, size.y - 80, blue, 18)
 
 func _draw_static_radar(canvas) -> void:
 	if not is_instance_valid(game.player): return

@@ -18,6 +18,11 @@ const PLAY := [
 	{"label": "BUY", "id": "buy", "pos": Vector2(0.87, 0.08), "r": 30.0},
 	{"label": "II", "id": "pause", "pos": Vector2(0.95, 0.08), "r": 28.0},
 ]
+const SPECTATOR := [
+	{"label": "PREV", "id": "prev", "pos": Vector2(0.31, 0.90), "r": 38.0},
+	{"label": "NEXT", "id": "next", "pos": Vector2(0.69, 0.90), "r": 38.0},
+	{"label": "II", "id": "pause", "pos": Vector2(0.95, 0.08), "r": 28.0},
+]
 const BUY := [
 	{"label": "1", "id": "b1", "pos": Vector2(0.38, 0.86), "r": 40.0},
 	{"label": "2", "id": "b2", "pos": Vector2(0.46, 0.86), "r": 40.0},
@@ -39,6 +44,10 @@ const MENU_PICK := [
 
 var _mode := ""
 var _pick := false
+var _phase := ""
+var _round := 0
+var _crouch_toggled := false
+var _play_live: Array = []
 var _canvas: Control
 var _debug_timer := 0.0
 
@@ -61,6 +70,9 @@ func _ready() -> void:
 		return
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for b in PLAY:
+		if b["id"] != "buy":
+			_play_live.append(b)
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,7 +84,9 @@ func _ready() -> void:
 func _buttons() -> Array:
 	match _mode:
 		"play":
-			return PLAY
+			return PLAY if _phase == "BUY" else _play_live
+		"spectator":
+			return SPECTATOR
 		"buy":
 			return BUY
 	return MENU_PICK if _pick else MENU
@@ -88,30 +102,52 @@ func _can_pick(g) -> bool:
 func _update_mode() -> void:
 	var m := "menu"
 	var p := false
+	var ph := ""
+	var rd := _round
 	var g = get_tree().current_scene
 	if g != null and g.get("paused") != null:
+		ph = str(g.get("phase"))
+		rd = int(g.get("round_number"))
 		if not bool(g.get("paused")):
-			m = "buy" if bool(g.get("buy_open")) else "play"
+			if bool(g.get("buy_open")):
+				m = "buy"
+			else:
+				var pl = g.get("player")
+				var alive: bool = pl != null and float(pl.health) > 0.0
+				m = "play" if alive else "spectator"
 		else:
 			p = _can_pick(g)
-	if m == _mode and p == _pick:
+	if m == _mode and p == _pick and ph == _phase and rd == _round:
 		return
-	_release_all()
+	if m != _mode or p != _pick or rd != _round:
+		_release_all()
+	else:
+		var list := _buttons()
+		for touch_idx in _btn_touch.keys():
+			var btn_idx: int = _btn_touch[touch_idx]
+			if btn_idx >= 0 and btn_idx < list.size():
+				_do(list[btn_idx]["id"], false)
+		_btn_down.clear()
+		_btn_touch.clear()
 	_mode = m
 	_pick = p
-	Input.emulate_mouse_from_touch = (m != "play")
+	_phase = ph
+	_round = rd
+	Input.emulate_mouse_from_touch = not (m in ["play", "spectator"])
 	_canvas.queue_redraw()
 
 
 func _release_all() -> void:
+	var list := _buttons()
 	for i in _btn_down:
-		if _btn_down[i]:
-			_do(_buttons()[i]["id"], false)
+		if _btn_down[i] and i >= 0 and i < list.size():
+			_do(list[i]["id"], false)
 	_btn_down.clear()
 	_btn_touch.clear()
 	_stick_id = -1
 	_look_id = -1
 	_stick_vec = Vector2.ZERO
+	_crouch_toggled = false
 	for a in ["forward", "back", "left", "right", "fire", "aim", "jump", "interact", "crouch"]:
 		_hold(a, 0.0)
 
@@ -163,7 +199,15 @@ func _do(id: String, pressed: bool) -> void:
 		"use":
 			_hold("interact", 1.0 if pressed else 0.0)
 		"duck":
-			_hold("crouch", 1.0 if pressed else 0.0)
+			if pressed:
+				_crouch_toggled = not _crouch_toggled
+				_hold("crouch", 1.0 if _crouch_toggled else 0.0)
+		"prev":
+			if pressed and not alive:
+				g.spectator.cycle(-1)
+		"next":
+			if pressed and not alive:
+				g.spectator.cycle(1)
 		"reload":
 			if pressed and alive:
 				p.reload_weapon()
@@ -205,7 +249,10 @@ func _look(rel: Vector2) -> void:
 
 
 func _set_button(i: int, pressed: bool) -> void:
-	_do(_buttons()[i]["id"], pressed)
+	var list := _buttons()
+	if i < 0 or i >= list.size():
+		return
+	_do(list[i]["id"], pressed)
 	_btn_down[i] = pressed
 	_canvas.queue_redraw()
 
@@ -223,6 +270,15 @@ func _button_at(p: Vector2, size: Vector2) -> int:
 
 func _process(delta: float) -> void:
 	_update_mode()
+	if _mode == "spectator":
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if show_debug:
+			_debug_timer -= delta
+			if _debug_timer <= 0.0:
+				_debug_timer = 0.3
+				_canvas.queue_redraw()
+		return
 	if _mode != "play":
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -302,13 +358,14 @@ func _draw_ui() -> void:
 		_canvas.draw_string(font, Vector2(0, size.y * 0.645), Difficulty.summary(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1, 1, 1, 0.85))
 	if _mode == "play":
 		if _stick_id != -1:
-			_canvas.draw_circle(_stick_origin, stick_radius, Color(1, 1, 1, 0.10))
-			_canvas.draw_arc(_stick_origin, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.4), 3.0)
-			_canvas.draw_circle(_stick_pos, stick_radius * 0.4, Color(1, 1, 1, 0.45))
+			_canvas.draw_circle(_stick_origin, stick_radius, Color(0.03, 0.05, 0.07, 0.38))
+			_canvas.draw_arc(_stick_origin, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.5), 3.0)
+			_canvas.draw_circle(_stick_pos, stick_radius * 0.4, Color(1, 1, 1, 0.55))
 		else:
 			var hint := Vector2(stick_radius + 50.0, size.y - stick_radius - 80.0)
-			_canvas.draw_arc(hint, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.18), 2.0)
-			_canvas.draw_string(font, hint + Vector2(-stick_radius, 6), "MOVE", HORIZONTAL_ALIGNMENT_CENTER, stick_radius * 2.0, 18, Color(1, 1, 1, 0.3))
+			_canvas.draw_circle(hint, stick_radius, Color(0.03, 0.05, 0.07, 0.35))
+			_canvas.draw_arc(hint, stick_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 2.0)
+			_canvas.draw_string(font, hint + Vector2(-stick_radius, 6), "MOVE", HORIZONTAL_ALIGNMENT_CENTER, stick_radius * 2.0, 18, Color(1, 1, 1, 0.75))
 		if _look_id != -1:
 			_canvas.draw_circle(_look_pos, 40.0, Color(1, 1, 1, 0.2))
 	var list := _buttons()
@@ -318,11 +375,15 @@ func _draw_ui() -> void:
 		var r: float = b["r"]
 		var down: bool = _btn_down.get(i, false)
 		var selected: bool = str(b["id"]).begins_with("lvl") and int(str(b["id"]).substr(3)) == Difficulty.level
+		var active_toggle: bool = str(b["id"]) == "duck" and _crouch_toggled
 		var fs := 26 if r > 50.0 else 17
-		if selected:
-			_canvas.draw_circle(c, r, Color(1, 0.85, 0.3, 0.45))
+		if selected or active_toggle:
+			_canvas.draw_circle(c, r, Color(0.03, 0.05, 0.07, 0.65))
+			_canvas.draw_circle(c, r, Color(1, 0.78, 0.2, 0.50 if down else 0.38))
 			_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 0.85, 0.3, 1), 4.0)
 		else:
-			_canvas.draw_circle(c, r, Color(1, 1, 1, 0.38 if down else 0.14))
-			_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
-		_canvas.draw_string(font, c + Vector2(-r, fs * 0.38), b["label"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 1, 1, 0.9))
+			_canvas.draw_circle(c, r, Color(0.03, 0.05, 0.07, 0.72 if down else 0.55))
+			if down:
+				_canvas.draw_circle(c, r, Color(1, 1, 1, 0.22))
+			_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.75), 2.0)
+		_canvas.draw_string(font, c + Vector2(-r, fs * 0.38), b["label"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 0.92, 0.55, 1.0) if active_toggle else Color(1, 1, 1, 0.95))
