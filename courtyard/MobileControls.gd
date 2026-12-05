@@ -17,6 +17,10 @@ const PLAY := [
 	{"label": "DUCK", "id": "duck", "pos": Vector2(0.93, 0.33), "r": 34.0},
 	{"label": "BUY", "id": "buy", "pos": Vector2(0.87, 0.08), "r": 30.0},
 	{"label": "II", "id": "pause", "pos": Vector2(0.95, 0.08), "r": 28.0},
+	{"label": "▲", "id": "dpad_up", "pos": Vector2(0.15, 0.48), "r": 26.0},
+	{"label": "▼", "id": "dpad_down", "pos": Vector2(0.15, 0.74), "r": 26.0},
+	{"label": "◀", "id": "dpad_left", "pos": Vector2(0.05, 0.61), "r": 26.0},
+	{"label": "▶", "id": "dpad_right", "pos": Vector2(0.25, 0.61), "r": 26.0},
 ]
 const SPECTATOR := [
 	{"label": "PREV", "id": "prev", "pos": Vector2(0.31, 0.90), "r": 38.0},
@@ -198,6 +202,14 @@ func _do(id: String, pressed: bool) -> void:
 				g.spectator.cycle(1)
 		"use":
 			_hold("interact", 1.0 if pressed else 0.0)
+		"dpad_up":
+			_hold("forward", 1.0 if pressed else 0.0)
+		"dpad_down":
+			_hold("back", 1.0 if pressed else 0.0)
+		"dpad_left":
+			_hold("left", 1.0 if pressed else 0.0)
+		"dpad_right":
+			_hold("right", 1.0 if pressed else 0.0)
 		"duck":
 			if pressed:
 				_crouch_toggled = not _crouch_toggled
@@ -289,10 +301,10 @@ func _process(delta: float) -> void:
 		v = Vector2.ZERO
 	else:
 		v = v.normalized() * ((l - dead_zone) / (1.0 - dead_zone))
-	_hold("left", maxf(-v.x, 0.0))
-	_hold("right", maxf(v.x, 0.0))
-	_hold("forward", maxf(-v.y, 0.0))
-	_hold("back", maxf(v.y, 0.0))
+	if v.x < 0.0: _hold("left", maxf(-v.x, 0.0))
+	if v.x > 0.0: _hold("right", maxf(v.x, 0.0))
+	if v.y < 0.0: _hold("forward", maxf(-v.y, 0.0))
+	if v.y > 0.0: _hold("back", maxf(v.y, 0.0))
 	if show_debug:
 		_debug_timer -= delta
 		if _debug_timer <= 0.0:
