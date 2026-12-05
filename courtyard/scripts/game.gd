@@ -4,6 +4,7 @@ const Layout = preload("res://scripts/layout.gd")
 const World = preload("res://scripts/world.gd")
 const Player = preload("res://scripts/player.gd")
 const Bot = preload("res://scripts/bot.gd")
+const BossBot = preload("res://scripts/BossBot.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Sound = preload("res://scripts/sound.gd")
 const HUD = preload("res://scripts/hud.gd")
@@ -205,19 +206,28 @@ func new_round() -> void:
 		bot.queue_free()
 	bots.clear()
 	player.reset_at(Layout.on_floor(Layout.CT_SPAWN))
-	for index in 4 + Difficulty.attackers():
-		var bot := Bot.new()
+	var is_boss_round := FloorManager.is_boss_floor()
+	var attacker_count := 1 if is_boss_round else (4 + Difficulty.attackers())
+	for index in 4 + attacker_count:
+		var bot: FieldBot
+		if is_boss_round and index >= 4:
+			bot = BossBot.new()
+		else:
+			bot = Bot.new()
 		bot.game = self
 		bot.index = index
 		bot.team = 0 if index < 4 else 1
-		bot.slot = 0 if bot.team == 0 else 1
+		bot.slot = 0 if bot.team == 0 else (2 if (is_boss_round and index >= 4) else 1)
 		var spawn := Layout.CT_SPAWN if bot.team == 0 else Layout.T_SPAWN
 		spawn += Vector3((index % 3 - 1) * 2.0, 0, -2.0 if index < 4 else (index % 2) * 2.0)
 		bot.position = Layout.on_floor(spawn) + Vector3.UP * 0.06
 		add_child(bot)
 		bots.append(bot)
 	objective.reset_round()
-	notify("ROUND %d  /  BUY & PREPARE" % round_number, 7.0)
+	if is_boss_round:
+		notify("⚡ BOSS FLOOR ⚡  /  ELIMINATE THE TACTICAL BOSS", 6.0)
+	else:
+		notify("ROUND %d  /  BUY & PREPARE" % round_number, 7.0)
 	if is_instance_valid(hud): hud.sync_menu()
 
 func restart_match() -> void:
