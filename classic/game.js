@@ -955,10 +955,10 @@
   document.addEventListener('mousedown', event => {
     if (state !== 'playing' || !player.alive) return;
     if (document.pointerLockElement !== canvas) { if (event.target === canvas) captureMouse(); return; }
-    if (event.button === 2) player.aiming = true;
+    if (event.button === 2) player.aiming = !player.aiming;
     if (event.button === 0) { player.firing = true; playerShoot(); }
   });
-  document.addEventListener('mouseup', event => { if (event.button === 0) player.firing = false; if (event.button === 2) player.aiming = false; });
+  document.addEventListener('mouseup', event => { if (event.button === 0) player.firing = false; });
   document.addEventListener('contextmenu', event => event.preventDefault?.());
   function loseFocus() {
     keys = Object.create(null); player.firing = false; player.aiming = false; ui.scoreboard.hidden = true;

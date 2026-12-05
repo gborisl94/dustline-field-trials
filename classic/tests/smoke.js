@@ -138,9 +138,11 @@ assert.equal(liveState.roundNumber, 1);
 assert.ok(liveState.roundTime < 90, 'Round timer did not advance');
 
 for (const listener of documentListeners.mousedown || []) listener({ button: 2 });
-assert.equal(sandbox.DesertStrike.getState().aiming, true, 'Right click must aim');
+assert.equal(sandbox.DesertStrike.getState().aiming, true, 'Right click must enable aim toggle');
 for (const listener of documentListeners.mouseup || []) listener({ button: 2 });
-assert.equal(sandbox.DesertStrike.getState().aiming, false);
+assert.equal(sandbox.DesertStrike.getState().aiming, true, 'Releasing right click must maintain aim in toggle mode');
+for (const listener of documentListeners.mousedown || []) listener({ button: 2 });
+assert.equal(sandbox.DesertStrike.getState().aiming, false, 'Second right click must disable aim toggle');
 for (const listener of documentListeners.mousedown || []) listener({ button: 0 });
 assert.equal(sandbox.DesertStrike.getState().ammo, 9, 'AWP did not fire');
 for (let frame = 120; frame < 210; frame++) animationFrames.shift()(frame * 16.667);
