@@ -281,8 +281,8 @@ func _physics_process(dt: float) -> void:
 		if ct_alive == 0: finish_round(1, "ATTACKERS WIN")
 		elif t_alive == 0 and not bomb_active:
 			FloorManager.next_floor()
-			UpgradeUI.show_upgrades()
-			notify("FLOOR CLEARED  /  CHOOSE AN UPGRADE", 4.0)
+			ShopUI.show_shop()
+			notify("FLOOR CLEARED  /  VISIT THE SHOP", 4.0)
 			finish_round(0, "FLOOR CLEARED")
 		elif phase_left <= 0 and not bomb_active: finish_round(0, "SITES SECURED")
 
