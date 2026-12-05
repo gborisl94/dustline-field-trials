@@ -10,6 +10,7 @@ extends CanvasLayer
 
 const PLAY := [
 	{"label": "FIRE", "id": "fire", "pos": Vector2(0.88, 0.55), "r": 56.0},
+	{"label": "FIRE", "id": "fire", "pos": Vector2(0.15, 0.32), "r": 42.0},
 	{"label": "AIM", "id": "aim", "pos": Vector2(0.77, 0.68), "r": 42.0},
 	{"label": "JUMP", "id": "jump", "pos": Vector2(0.92, 0.78), "r": 42.0},
 	{"label": "RELOAD", "id": "reload", "pos": Vector2(0.77, 0.42), "r": 36.0},
