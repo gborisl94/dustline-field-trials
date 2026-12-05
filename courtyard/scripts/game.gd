@@ -279,7 +279,10 @@ func _physics_process(dt: float) -> void:
 				if bot.team == 0: ct_alive += 1
 				else: t_alive += 1
 		if ct_alive == 0: finish_round(1, "ATTACKERS WIN")
-		elif t_alive == 0 and not bomb_active: finish_round(0, "DEFENDERS WIN")
+		elif t_alive == 0 and not bomb_active:
+			FloorManager.next_floor()
+			notify("FLOOR CLEARED  /  ADVANCING TO %s" % FloorManager.summary(), 3.0)
+			finish_round(0, "FLOOR CLEARED")
 		elif phase_left <= 0 and not bomb_active: finish_round(0, "SITES SECURED")
 
 func actors() -> Array[Node3D]:
