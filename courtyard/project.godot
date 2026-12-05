@@ -34,3 +34,4 @@ driver/enable_input=false
 MobileControls="*res://MobileControls.gd"
 FireAssist="*res://FireAssist.gd"
 Difficulty="*res://Difficulty.gd"
+FloorManager="*res://FloorManager.gd"
