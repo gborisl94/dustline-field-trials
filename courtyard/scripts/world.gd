@@ -106,7 +106,7 @@ func sign_text(text: String, at: Vector3, yaw: float, color: Color, size: int = 
 	return label
 
 func _ready() -> void:
-	rng.seed = 90127
+	rng.seed = 90127 + FloorManager.floor_number * 31
 	lighting()
 	ground()
 	buildings()
@@ -115,6 +115,14 @@ func _ready() -> void:
 	doors()
 	for index in Layout.COVERS.size():
 		crate(Layout.COVERS[index], index)
+	
+	# Génération procédurale des caisses supplémentaires par étage
+	MapGenerator.randomize_floor_layout(FloorManager.floor_number)
+	for rect in MapGenerator.get_covers():
+		var pos := Vector3(rect.position.x + rect.size.x * 0.5, 0.75, rect.position.y + rect.size.y * 0.5)
+		var sz := Vector3(rect.size.x, 1.5, rect.size.y)
+		box(pos, sz, material(Color("96724d")))
+
 	site("A", Layout.SITE_A, Color("db7a39"))
 	site("B", Layout.SITE_B, Color("db7a39"))
 	batch_static_boxes()
