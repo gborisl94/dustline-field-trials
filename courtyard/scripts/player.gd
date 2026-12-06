@@ -184,7 +184,9 @@ func fire() -> bool:
 	recoil += Weapons.kick(slot, int(heat) + 1)
 	heat += 1.0
 	flash_left = 0.035
-	muzzle.light_energy = 2.4
+	muzzle.light_energy = 3.2
+	GameFeel.add_shake(0.06 if slot == 2 else 0.025)
+	GameFeel.spawn_shell(camera)
 	game.sound.play(spec.model)
 	return true
 
@@ -199,6 +201,7 @@ func take_hit(damage: float, attacker: Node3D, headshot: bool = false) -> void:
 	game.combat.record(self, attacker, damage)
 	health = maxf(0, health - damage * Difficulty.damage_mult())
 	game.damage_flash = 0.35
+	GameFeel.add_shake(0.18)
 	game.sound.play("hit", -2)
 	if health <= 0:
 		collision_layer = 0

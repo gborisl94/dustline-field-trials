@@ -317,7 +317,9 @@ func fire_shot(shooter: Node3D, from: Vector3, direction: Vector3, slot: int, sp
 			var headshot: bool = result.position.y - victim.global_position.y > head_height
 			if headshot: damage *= 3.4
 			victim.take_hit(damage, shooter, headshot)
+			GameFeel.spawn_blood(self, result.position)
 			if shooter == player:
+				GameFeel.add_shake(0.04)
 				hits += 1
 				hit_flash = 0.11
 		elif not victim.has_method("take_hit"):
@@ -339,6 +341,7 @@ func trace(from: Vector3, to: Vector3) -> void:
 
 func impact(at: Vector3, normal: Vector3) -> void:
 	if silent_test: return
+	GameFeel.spawn_spark(self, at)
 	var node := world.impact_box(at + normal * 0.014, world.material(Color("39372f")))
 	if absf(normal.dot(Vector3.UP)) < 0.99: node.look_at(at + normal, Vector3.UP)
 	else: node.rotation.x = PI * 0.5
