@@ -60,8 +60,9 @@ func _ready() -> void:
 	held.scale = Vector3.ONE * VIEW_SCALE
 	camera.add_child(held)
 	muzzle = OmniLight3D.new()
-	muzzle.light_color = Color("ffd593")
-	muzzle.omni_range = 5.0
+	muzzle.light_color = Color("ffcc66")
+	muzzle.omni_range = 7.0
+	muzzle.light_energy = 4.5
 	muzzle.position = Vector3(0.24, -0.2, -1.1)
 	muzzle.visible = false
 	camera.add_child(muzzle)

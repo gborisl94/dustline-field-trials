@@ -181,6 +181,11 @@ func _draw() -> void:
 		if game.hit_flash > 0 or game.combat.kill_until > game.elapsed:
 			var killed: bool = game.combat.kill_until > game.elapsed
 			for direction in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]: draw_line(center + direction * 8, center + direction * (18 if killed else 14), Color("ef956e") if killed else accent, 2)
+			# Hitmarker renforcé : croix de confirmation en plus des coins
+			draw_line(center + Vector2(-6, -6), center + Vector2(-12, -12), Color("ffcc44"), 2)
+			draw_line(center + Vector2(6, -6), center + Vector2(12, -12), Color("ffcc44"), 2)
+			draw_line(center + Vector2(-6, 6), center + Vector2(-12, 12), Color("ffcc44"), 2)
+			draw_line(center + Vector2(6, 6), center + Vector2(12, 12), Color("ffcc44"), 2)
 		damage_cues()
 	if game.damage_flash > 0: draw_rect(Rect2(Vector2.ZERO, size), Color(0.7, 0.12, 0.04, game.damage_flash * 0.22))
 	if game.banner_left > 0:
