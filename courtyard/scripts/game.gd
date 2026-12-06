@@ -288,7 +288,10 @@ func _physics_process(dt: float) -> void:
 			if bot.health > 0:
 				if bot.team == 0: ct_alive += 1
 				else: t_alive += 1
-		if ct_alive == 0: finish_round(1, "ATTACKERS WIN")
+		if ct_alive == 0:
+			MetaProgression.add_run_rewards(FloorManager.floor_number, kills)
+			MainMenuUI.show_menu()
+			finish_round(1, "ATTACKERS WIN")
 		elif t_alive == 0 and not bomb_active:
 			FloorManager.next_floor()
 			ShopUI.show_shop()
