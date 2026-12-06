@@ -5,6 +5,7 @@ const Weapons = preload("res://scripts/weapons.gd")
 const Models = preload("res://scripts/models.gd")
 const WeaponClearance = preload("res://scripts/weapon_clearance.gd")
 const VIEW_SCALE := 0.54
+const FLASH_SECONDS := 0.05
 var game: Node3D
 var team := 0
 var health := 100.0
@@ -22,11 +23,14 @@ var crouched := false
 var shot_count := 0
 var step_clock := 0.0
 var flash_left := 0.0
+var flash_roll := 0.0
+var flash_scale := 1.0
 var head: Node3D
 var camera: Camera3D
 var held: Node3D
 var gun: Node3D
 var muzzle: OmniLight3D
+var flash: MeshInstance3D
 var capsule: CapsuleShape3D
 var collision: CollisionShape3D
 var sensitivity := 0.0018
@@ -66,7 +70,37 @@ func _ready() -> void:
 	muzzle.position = Vector3(0.24, -0.2, -1.1)
 	muzzle.visible = false
 	camera.add_child(muzzle)
+	flash = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.5, 0.5)
+	flash.mesh = quad
+	var flash_material := StandardMaterial3D.new()
+	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flash_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	flash_material.albedo_texture = _flash_texture()
+	flash_material.albedo_color = Color(1.0, 0.9, 0.72)
+	flash.material_override = flash_material
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash.visible = false
+	camera.add_child(flash)
 	equip(0)
+
+static func _flash_texture() -> ImageTexture:
+	# Procedural additive star (hot core + four spikes); no extra asset to import.
+	var size := 64
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var center := Vector2(size, size) * 0.5
+	for y in size:
+		for x in size:
+			var p := (Vector2(x, y) + Vector2(0.5, 0.5) - center) / (size * 0.5)
+			var radius := p.length()
+			var glow := clampf(1.0 - radius, 0.0, 1.0)
+			var spikes := pow(absf(cos(atan2(p.y, p.x) * 2.0)), 10.0) * glow
+			var alpha := clampf(pow(glow, 2.0) + spikes * 1.3, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1.0, 0.9, 0.7, alpha))
+	return ImageTexture.create_from_image(image)
 
 func equip(index: int) -> void:
 	slot = index
@@ -142,14 +176,22 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_pressed("interact") and game.phase == "LIVE": game.defuse(self, dt)
 
 func _process(dt: float) -> void:
-	if game.paused: return
+	if game.paused:
+		flash.visible = false
+		muzzle.visible = false
+		return
 	camera.rotation = Vector3(pitch + recoil.x, recoil.y, 0)
 	camera.fov = lerpf(camera.fov, (30.0 if slot == 2 else 62.0) if aimed else 80.0, 1.0 - exp(-dt * 12))
 	var moving := Vector2(velocity.x, velocity.z).length()
 	var bob := sin(Time.get_ticks_msec() * 0.009) * minf(moving * 0.0017, 0.009)
 	update_weapon_pose(dt, bob)
 	flash_left = maxf(0.0, flash_left - dt)
-	muzzle.visible = flash_left > 0 and health > 0 and weapon_clearance.clear
+	var show_flash := flash_left > 0 and health > 0 and held.visible and weapon_clearance.clear
+	muzzle.visible = show_flash
+	flash.visible = show_flash
+	if show_flash:
+		flash.global_transform = Transform3D(camera.global_basis * Basis(Vector3.BACK, flash_roll), muzzle.global_position)
+		flash.scale = Vector3.ONE * flash_scale * lerpf(0.55, 1.0, flash_left / FLASH_SECONDS)
 
 func update_weapon_pose(dt: float, bob: float = 0) -> void:
 	if health <= 0:
@@ -184,8 +226,10 @@ func fire() -> bool:
 	game.fire_shot(self, camera.global_position, -camera.global_basis.z, slot, spread)
 	recoil += Weapons.kick(slot, int(heat) + 1)
 	heat += 1.0
-	flash_left = 0.035
-	muzzle.light_energy = 3.2
+	flash_left = FLASH_SECONDS
+	flash_roll = randf() * TAU
+	flash_scale = randf_range(0.85, 1.25) * (1.3 if slot == 2 else 1.0)
+	muzzle.light_energy = randf_range(3.0, 4.5)
 	GameFeel.add_shake(0.06 if slot == 2 else 0.025)
 	GameFeel.spawn_shell(camera)
 	game.sound.play(spec.model)

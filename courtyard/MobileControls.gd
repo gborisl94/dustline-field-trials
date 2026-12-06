@@ -60,6 +60,9 @@ var _stick_id := -1
 var _stick_origin := Vector2.ZERO
 var _stick_pos := Vector2.ZERO
 var _stick_vec := Vector2.ZERO
+var _stick_actions := {}
+
+const DPAD_ACTIONS := {"dpad_up": "forward", "dpad_down": "back", "dpad_left": "left", "dpad_right": "right"}
 
 var _look_id := -1
 var _look_pos := Vector2.ZERO
@@ -152,6 +155,7 @@ func _release_all() -> void:
 	_stick_id = -1
 	_look_id = -1
 	_stick_vec = Vector2.ZERO
+	_stick_actions.clear()
 	_crouch_toggled = false
 	for a in ["forward", "back", "left", "right", "fire", "aim", "jump", "interact", "crouch"]:
 		_hold(a, 0.0)
@@ -166,6 +170,35 @@ func _hold(action: String, strength: float) -> void:
 		Input.action_press(action, strength)
 	elif Input.is_action_pressed(action):
 		Input.action_release(action)
+
+func _button_holds(action: String) -> bool:
+	# The D-pad and the stick share the same actions; releasing one must not cut
+	# the movement still requested by the other.
+	var list := _buttons()
+	for i in _btn_down:
+		if not bool(_btn_down[i]) or i < 0 or i >= list.size():
+			continue
+		if DPAD_ACTIONS.get(str(list[i]["id"]), "") == action:
+			return true
+	return false
+
+func _drive_stick(v: Vector2) -> void:
+	# Only release the actions this stick pressed. A zero component used to skip
+	# _hold entirely, leaving the player running after the thumb was lifted.
+	var wanted := {
+		"left": maxf(-v.x, 0.0),
+		"right": maxf(v.x, 0.0),
+		"forward": maxf(-v.y, 0.0),
+		"back": maxf(v.y, 0.0),
+	}
+	for action in wanted:
+		var strength: float = wanted[action]
+		if strength > 0.0:
+			_hold(action, strength)
+			_stick_actions[action] = true
+		elif _stick_actions.has(action):
+			_stick_actions.erase(action)
+			_hold(action, 1.0 if _button_holds(action) else 0.0)
 
 
 func _rebuild(g) -> void:
@@ -302,10 +335,7 @@ func _process(delta: float) -> void:
 		v = Vector2.ZERO
 	else:
 		v = v.normalized() * ((l - dead_zone) / (1.0 - dead_zone))
-	if v.x < 0.0: _hold("left", maxf(-v.x, 0.0))
-	if v.x > 0.0: _hold("right", maxf(v.x, 0.0))
-	if v.y < 0.0: _hold("forward", maxf(-v.y, 0.0))
-	if v.y > 0.0: _hold("back", maxf(v.y, 0.0))
+	_drive_stick(v)
 	if show_debug:
 		_debug_timer -= delta
 		if _debug_timer <= 0.0:
@@ -337,6 +367,7 @@ func _input(event: InputEvent) -> void:
 			elif event.index == _stick_id:
 				_stick_id = -1
 				_stick_vec = Vector2.ZERO
+				_drive_stick(Vector2.ZERO)
 			elif event.index == _look_id:
 				_look_id = -1
 		_canvas.queue_redraw()
