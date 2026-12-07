@@ -69,6 +69,7 @@ var _look_pos := Vector2.ZERO
 
 var _btn_touch := {}
 var _btn_down := {}
+var _aim_toggled := false
 
 
 func _ready() -> void:
@@ -137,6 +138,7 @@ func _update_mode() -> void:
 				_do(list[btn_idx]["id"], false)
 		_btn_down.clear()
 		_btn_touch.clear()
+		# L'AIM est un toggle : l'action reste active, le visuel est géré par _aim_toggled.
 	_mode = m
 	_pick = p
 	_phase = ph
@@ -157,6 +159,7 @@ func _release_all() -> void:
 	_stick_vec = Vector2.ZERO
 	_stick_actions.clear()
 	_crouch_toggled = false
+	_aim_toggled = false
 	for a in ["forward", "back", "left", "right", "fire", "aim", "jump", "interact", "crouch"]:
 		_hold(a, 0.0)
 
@@ -227,8 +230,13 @@ func _do(id: String, pressed: bool) -> void:
 				else:
 					g.spectator.cycle(1)
 		"aim":
-			_hold("aim", 1.0 if pressed else 0.0)
-			if pressed and not alive:
+			# Toggle : un appui active/désactive la visée, relâcher ne change rien.
+			if not pressed:
+				return
+			if alive:
+				_aim_toggled = not _aim_toggled
+				_hold("aim", 1.0 if _aim_toggled else 0.0)
+			else:
 				g.spectator.cycle(-1)
 		"jump":
 			_hold("jump", 1.0 if pressed else 0.0)
@@ -419,7 +427,7 @@ func _draw_ui() -> void:
 		var r: float = b["r"]
 		var down: bool = _btn_down.get(i, false)
 		var selected: bool = str(b["id"]).begins_with("lvl") and int(str(b["id"]).substr(3)) == Difficulty.level
-		var active_toggle: bool = str(b["id"]) == "duck" and _crouch_toggled
+		var active_toggle: bool = (str(b["id"]) == "duck" and _crouch_toggled) or (str(b["id"]) == "aim" and _aim_toggled)
 		var fs := 26 if r > 50.0 else 17
 		if selected or active_toggle:
 			_canvas.draw_circle(c, r, Color(0.03, 0.05, 0.07, 0.65))
